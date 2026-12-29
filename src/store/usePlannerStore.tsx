@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
 import {
   AuroraTheme,
   Exercise,
@@ -22,14 +29,10 @@ import {
   WORKOUT_SPLIT_PRESETS,
 } from '../data/workoutLibrary';
 import { formatDateISO, formatMinutesTo12h } from '../utils/parser';
-import {
-  authenticateAccount,
-  getDemoAccount,
-  getSavedSession,
-  getStorageKeyForUser,
-  registerAccount,
-  saveSession,
-} from '../utils/auth';
+import { getDemoAccount, getStorageKeyForUser } from '../utils/auth';
+import { supabase } from '../utils/supabase';
+
+export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'demo';
 
 interface FocusTimerState {
   durationMinutes: number;
@@ -51,20 +54,37 @@ interface OnboardingInput {
   initialDrafts: ParsedTaskDraft[];
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 interface PlannerContextValue {
   currentUser: UserAccount | null;
+  authLoading: boolean;
+  syncStatus: SyncStatus;
   signUp: (
     name: string,
     email: string,
     password: string
-  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  ) => Promise<
+    | { ok: true; needsEmailConfirm?: boolean }
+    | { ok: false; error: string }
+  >;
   signIn: (
     email: string,
     password: string
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
   enterDemoMode: () => void;
-  signOut: () => void;
+  signOut: () => Promise<void>;
   completeOnboarding: (opts: OnboardingInput) => void;
+
+  // PWA Install (Phone + PC App)
+  canInstallPWA: boolean;
+  isStandaloneApp: boolean;
+  triggerPWAInstall: () => Promise<boolean>;
+  installModalOpen: boolean;
+  setInstallModalOpen: (open: boolean) => void;
 
   // Guide & Spotlight Tour
   guideOpen: boolean;
@@ -84,7 +104,12 @@ interface PlannerContextValue {
 
   // Tasks
   addParsedTasks: (drafts: ParsedTaskDraft[]) => string[];
-  addSingleTask: (title: string, date: string, time?: string, timeMinutes?: number) => void;
+  addSingleTask: (
+    title: string,
+    date: string,
+    time?: string,
+    timeMinutes?: number
+  ) => void;
   toggleTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
   undoLastAddedTasks: () => void;
@@ -110,20 +135,42 @@ interface PlannerContextValue {
   // Workouts
   setActiveWorkoutDay: (dayId: string) => void;
   toggleWorkoutSet: (dayId: string, exerciseId: string, setId: string) => void;
-  updateWorkoutSet: (dayId: string, exerciseId: string, setId: string, weight: number, reps: number) => void;
+  updateWorkoutSet: (
+    dayId: string,
+    exerciseId: string,
+    setId: string,
+    weight: number,
+    reps: number
+  ) => void;
   addWorkoutSet: (dayId: string, exerciseId: string) => void;
   removeWorkoutSet: (dayId: string, exerciseId: string) => void;
   addExerciseToWorkoutDay: (
     dayId: string,
     templateIdOrCustom:
       | { kind: 'template'; templateId: string }
-      | { kind: 'custom'; name: string; primaryMuscles: MuscleGroup[]; secondaryMuscles: MuscleGroup[]; weight: number; reps: number; sets: number }
+      | {
+          kind: 'custom';
+          name: string;
+          primaryMuscles: MuscleGroup[];
+          secondaryMuscles: MuscleGroup[];
+          weight: number;
+          reps: number;
+          sets: number;
+        }
   ) => string | undefined;
   removeExerciseFromWorkoutDay: (dayId: string, exerciseId: string) => void;
   applyWorkoutSplitPreset: (dayId: string, presetId: string) => void;
-  quickLogWorkoutSet: (dayId: string, exerciseName: string, weight: number, reps: number, matchedExerciseId?: string) => void;
+  quickLogWorkoutSet: (
+    dayId: string,
+    exerciseName: string,
+    weight: number,
+    reps: number,
+    matchedExerciseId?: string
+  ) => void;
   finishActiveWorkout: (dayId: string) => void;
-  getMuscleSetCounts: (range: 'today' | '7d' | '30d') => Partial<Record<MuscleGroup, number>>;
+  getMuscleSetCounts: (
+    range: 'today' | '7d' | '30d'
+  ) => Partial<Record<MuscleGroup, number>>;
 
   // Rest timer (Workout)
   restTimer: RestTimerState;
@@ -150,50 +197,279 @@ interface PlannerContextValue {
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
 
-function loadStateForUser(user: UserAccount | null): PlannerState {
-  if (!user) {
-    return createFreshPlannerState('');
-  }
-  if (user.isDemo) {
-    return INITIAL_STATE;
-  }
+function loadLocalCache(userId: string, fallbackName: string): PlannerState {
   try {
-    const raw = localStorage.getItem(getStorageKeyForUser(user.id));
-    if (!raw) return createFreshPlannerState(user.name);
+    const raw = localStorage.getItem(getStorageKeyForUser(userId));
+    if (!raw) return createFreshPlannerState(fallbackName);
     const parsed = JSON.parse(raw) as PlannerState;
     if (!parsed || !parsed.settings || !Array.isArray(parsed.tasks)) {
-      return createFreshPlannerState(user.name);
-    }
-    if (typeof parsed.hasCompletedOnboarding !== 'boolean') {
-      parsed.hasCompletedOnboarding = true;
+      return createFreshPlannerState(fallbackName);
     }
     return parsed;
   } catch {
-    return createFreshPlannerState(user.name);
+    return createFreshPlannerState(fallbackName);
   }
 }
 
-export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() =>
-    getSavedSession()
-  );
+function saveLocalCache(userId: string, state: PlannerState) {
+  try {
+    localStorage.setItem(getStorageKeyForUser(userId), JSON.stringify(state));
+  } catch {
+    // ignore quota
+  }
+}
+
+export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [state, setState] = useState<PlannerState>(() =>
-    loadStateForUser(getSavedSession())
+    createFreshPlannerState('')
   );
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [lastAddedIds, setLastAddedIds] = useState<string[]>([]);
   const [guideOpen, setGuideOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
-  const undoTimeoutRef = useRef<number | null>(null);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [deferredInstall, setDeferredInstall] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
 
-  const todayISO = state.settings.useDemoDate ? DEMO_TODAY : formatDateISO(new Date());
+  const undoTimeoutRef = useRef<number | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const localRevRef = useRef<number>(0);
+  const applyingRemoteRef = useRef<boolean>(false);
+  const hydratedUserIdRef = useRef<string | null>(null);
+
+  // Detect standalone PWA mode & capture native browser install prompt
+  useEffect(() => {
+    const checkStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone ===
+        true;
+    setIsStandaloneApp(checkStandalone);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstall(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setDeferredInstall(null);
+      setIsStandaloneApp(true);
+      setInstallModalOpen(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const triggerPWAInstall = useCallback(async () => {
+    if (!deferredInstall) return false;
+    await deferredInstall.prompt();
+    const choice = await deferredInstall.userChoice;
+    if (choice.outcome === 'accepted') {
+      setDeferredInstall(null);
+      return true;
+    }
+    return false;
+  }, [deferredInstall]);
+
+  // Hydrate cloud state for a Supabase user
+  const hydrateCloudState = useCallback(
+    async (user: UserAccount) => {
+      hydratedUserIdRef.current = null;
+      setSyncStatus('syncing');
+      const localCached = loadLocalCache(user.id, user.name);
+
+      try {
+        const { data, error } = await supabase
+          .from('planner_states')
+          .select('state, client_rev')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (error) {
+          console.warn('Supabase load warning:', error.message);
+          applyingRemoteRef.current = true;
+          setState(localCached);
+          hydratedUserIdRef.current = user.id;
+          setSyncStatus('offline');
+          return;
+        }
+
+        if (
+          data &&
+          data.state &&
+          typeof data.state === 'object' &&
+          Array.isArray((data.state as PlannerState).tasks)
+        ) {
+          const remoteState = data.state as PlannerState;
+          localRevRef.current = Number(data.client_rev || 0);
+          applyingRemoteRef.current = true;
+          setState(remoteState);
+          saveLocalCache(user.id, remoteState);
+          hydratedUserIdRef.current = user.id;
+          setSyncStatus('synced');
+        } else {
+          // Brand-new cloud account -> initialize clean-slate row in Supabase
+          const fresh = createFreshPlannerState(user.name);
+          localRevRef.current = 1;
+          applyingRemoteRef.current = true;
+          setState(fresh);
+          saveLocalCache(user.id, fresh);
+          hydratedUserIdRef.current = user.id;
+
+          const { error: upsertErr } = await supabase
+            .from('planner_states')
+            .upsert({
+              user_id: user.id,
+              state: fresh,
+              client_rev: 1,
+            });
+          setSyncStatus(upsertErr ? 'offline' : 'synced');
+        }
+      } catch {
+        applyingRemoteRef.current = true;
+        setState(localCached);
+        hydratedUserIdRef.current = user.id;
+        setSyncStatus('offline');
+      }
+    },
+    []
+  );
+
+  // Listen to Supabase Auth session on mount & auth changes
+  useEffect(() => {
+    let active = true;
+
+    const applySessionUser = (
+      sbUser: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null
+    ) => {
+      if (!active) return;
+      if (!sbUser) {
+        setCurrentUser((prev) => (prev?.isDemo ? prev : null));
+        setAuthLoading(false);
+        return;
+      }
+      const displayName =
+        (typeof sbUser.user_metadata?.name === 'string' &&
+          sbUser.user_metadata.name.trim()) ||
+        sbUser.email?.split('@')[0] ||
+        'Friend';
+
+      const acc: UserAccount = {
+        id: sbUser.id,
+        name: displayName,
+        email: sbUser.email ?? '',
+        createdAt: Date.now(),
+      };
+      setCurrentUser(acc);
+      setAuthLoading(false);
+      hydrateCloudState(acc);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      applySessionUser(data.session?.user ?? null);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        applySessionUser(session?.user ?? null);
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [hydrateCloudState]);
+
+  // Real-time cross-device subscription (Phone <-> PC instant sync!)
+  useEffect(() => {
+    if (!currentUser || currentUser.isDemo) return;
+
+    const channel = supabase
+      .channel(`planner-sync-${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'planner_states',
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        (payload) => {
+          const row = payload.new as
+            | { state?: PlannerState; client_rev?: number }
+            | undefined;
+          if (!row?.state || !Array.isArray(row.state.tasks)) return;
+          const incomingRev = Number(row.client_rev || 0);
+          // Ignore echoes of our own writes
+          if (incomingRev <= localRevRef.current) return;
+          localRevRef.current = incomingRev;
+          applyingRemoteRef.current = true;
+          setState(row.state);
+          saveLocalCache(currentUser.id, row.state);
+          setSyncStatus('synced');
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser]);
+
+  // Push local state edits to local cache immediately + debounced upsert to Supabase Cloud
+  useEffect(() => {
+    if (!currentUser || currentUser.isDemo) return;
+    if (hydratedUserIdRef.current !== currentUser.id) return;
+
+    if (applyingRemoteRef.current) {
+      applyingRemoteRef.current = false;
+      return;
+    }
+
+    saveLocalCache(currentUser.id, state);
+    setSyncStatus('syncing');
+
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(async () => {
+      const nextRev = localRevRef.current + 1;
+      localRevRef.current = nextRev;
+      try {
+        const { error } = await supabase.from('planner_states').upsert({
+          user_id: currentUser.id,
+          state,
+          client_rev: nextRev,
+        });
+        setSyncStatus(error ? 'offline' : 'synced');
+      } catch {
+        setSyncStatus('offline');
+      }
+    }, 450);
+
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
+  }, [state, currentUser]);
+
+  const todayISO = state.settings.useDemoDate
+    ? DEMO_TODAY
+    : formatDateISO(new Date());
   const [selectedDateISO, setSelectedDateISO] = useState<string>(todayISO);
 
   useEffect(() => {
     setSelectedDateISO(todayISO);
   }, [todayISO]);
 
-  // Real-time clock for live mode
+  // Real-time clock
   const [liveNowMins, setLiveNowMins] = useState<number>(() => {
     const n = new Date();
     return n.getHours() * 60 + n.getMinutes();
@@ -211,61 +487,76 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     ? state.settings.currentDemoTimeMinutes
     : liveNowMins;
 
-  // Persist to per-user localStorage key (never overwrite real accounts from demo mode)
-  useEffect(() => {
-    if (!currentUser || currentUser.isDemo) return;
-    try {
-      localStorage.setItem(getStorageKeyForUser(currentUser.id), JSON.stringify(state));
-    } catch {
-      // ignore storage quota
-    }
-  }, [state, currentUser]);
-
-  // Auth actions
+  // Auth actions (Supabase Cloud Auth!)
   const signUp = useCallback(
     async (name: string, email: string, password: string) => {
-      const res = await registerAccount(name, email, password);
-      if (!res.ok) return res;
-      const fresh = createFreshPlannerState(res.account.name);
-      localStorage.setItem(getStorageKeyForUser(res.account.id), JSON.stringify(fresh));
-      setCurrentUser(res.account);
-      setState(fresh);
-      setActiveTab('today');
-      setLastAddedIds([]);
-      return { ok: true as const };
+      const cleanName = name.trim();
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanName) return { ok: false as const, error: 'Please enter your name.' };
+      if (password.length < 6) {
+        return {
+          ok: false as const,
+          error: 'Password must be at least 6 characters.',
+        };
+      }
+
+      const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: { name: cleanName },
+          emailRedirectTo: redirectUrl,
+        },
+      });
+
+      if (error) {
+        return { ok: false as const, error: error.message };
+      }
+
+      // If email confirmation is required, data.session will be null
+      if (data.user && !data.session) {
+        return { ok: true as const, needsEmailConfirm: true };
+      }
+
+      return { ok: true as const, needsEmailConfirm: false };
     },
     []
   );
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const res = await authenticateAccount(email, password);
-    if (!res.ok) return res;
-    const loaded = loadStateForUser(res.account);
-    setCurrentUser(res.account);
-    setState(loaded);
-    setActiveTab('today');
-    setLastAddedIds([]);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error) {
+      return { ok: false as const, error: error.message };
+    }
     return { ok: true as const };
   }, []);
 
   const enterDemoMode = useCallback(() => {
     const demoAcc = getDemoAccount();
-    saveSession(demoAcc);
     setCurrentUser(demoAcc);
     setState(INITIAL_STATE);
+    setSyncStatus('demo');
     setActiveTab('today');
     setLastAddedIds([]);
   }, []);
 
-  const signOut = useCallback(() => {
-    saveSession(null);
+  const signOut = useCallback(async () => {
+    hydratedUserIdRef.current = null;
+    localRevRef.current = 0;
+    if (currentUser && !currentUser.isDemo) {
+      await supabase.auth.signOut();
+    }
     setCurrentUser(null);
     setState(createFreshPlannerState(''));
     setActiveTab('today');
     setGuideOpen(false);
     setTourStep(null);
     setLastAddedIds([]);
-  }, []);
+  }, [currentUser]);
 
   const completeOnboarding = useCallback((opts: OnboardingInput) => {
     const now = Date.now();
@@ -1031,7 +1322,6 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return counts;
       }
 
-      // 7 days: real logged sets this week + logged history
       state.workoutWeek.forEach(accumulateDay);
       state.workoutHistory.slice(0, range === '7d' ? 7 : 30).forEach((h) => {
         (Object.keys(h.muscles) as MuscleGroup[]).forEach((m) => {
@@ -1141,11 +1431,18 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     <PlannerContext.Provider
       value={{
         currentUser,
+        authLoading,
+        syncStatus,
         signUp,
         signIn,
         enterDemoMode,
         signOut,
         completeOnboarding,
+        canInstallPWA: Boolean(deferredInstall),
+        isStandaloneApp,
+        triggerPWAInstall,
+        installModalOpen,
+        setInstallModalOpen,
         guideOpen,
         setGuideOpen,
         tourStep,

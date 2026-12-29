@@ -328,7 +328,7 @@ export const WorkoutView: React.FC = () => {
 
   return (
     <div
-      className="fade-in-view"
+      className="fade-in-view workout-view"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -640,6 +640,7 @@ export const WorkoutView: React.FC = () => {
 
       {/* 2-Column Main Studio Grid */}
       <div
+        className="workout-studio-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1.52fr) minmax(330px, 1fr)',
@@ -658,7 +659,7 @@ export const WorkoutView: React.FC = () => {
           }}
         >
           <div
-            className="glass-card-deep"
+            className="glass-card-deep workout-exercises-panel"
             style={{
               padding: 16,
               display: 'flex',
@@ -666,6 +667,7 @@ export const WorkoutView: React.FC = () => {
               gap: 12,
               flex: 1,
               overflowY: 'auto',
+              minWidth: 0,
             }}
           >
             {/* Quick Log Bar ("bench 190 x 5") */}
@@ -946,6 +948,7 @@ export const WorkoutView: React.FC = () => {
 
                       {/* Column headers */}
                       <div
+                        className="workout-set-header"
                         style={{
                           display: 'grid',
                           gridTemplateColumns: '38px 1.1fr 1.25fr 1fr 34px',
@@ -956,7 +959,7 @@ export const WorkoutView: React.FC = () => {
                         }}
                       >
                         <span>Set</span>
-                        <span>Last time</span>
+                        <span className="workout-last-col">Last time</span>
                         <span style={{ textAlign: 'center' }}>Weight</span>
                         <span style={{ textAlign: 'center' }}>Reps</span>
                         <span />
@@ -975,6 +978,7 @@ export const WorkoutView: React.FC = () => {
                           return (
                             <div
                               key={s.id}
+                              className="workout-set-row"
                               style={{
                                 display: 'grid',
                                 gridTemplateColumns:
@@ -1004,6 +1008,7 @@ export const WorkoutView: React.FC = () => {
                               </span>
 
                               <span
+                                className="workout-last-col"
                                 style={{
                                   fontSize: 13,
                                   color: 'var(--text-secondary)',
@@ -1277,6 +1282,7 @@ export const WorkoutView: React.FC = () => {
             </div>
 
             <div
+              className="workout-week-strip"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
@@ -1297,6 +1303,7 @@ export const WorkoutView: React.FC = () => {
                   <button
                     key={day.id}
                     type="button"
+                    className="workout-week-card"
                     onClick={() => setActiveWorkoutDay(day.id)}
                     style={{
                       textAlign: 'left',
@@ -1445,7 +1452,7 @@ export const WorkoutView: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ padding: '4px 0' }}>
+            <div className="workout-anatomy-wrap" style={{ padding: '4px 0', width: '100%', display: 'flex', justifyContent: 'center' }}>
               <AnatomyFigure
                 muscles={trainedMuscleCounts}
                 plannedMuscles={muscleRange === 'today' ? plannedMuscleSets : undefined}

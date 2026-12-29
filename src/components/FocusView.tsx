@@ -89,7 +89,7 @@ export const FocusView: React.FC = () => {
 
   return (
     <div
-      className="fade-in-view"
+      className="fade-in-view focus-studio-grid"
       style={{
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1.35fr) minmax(280px, 0.85fr)',

@@ -5,6 +5,7 @@ import {
   Download,
   LogOut,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Upload,
   User,
@@ -23,6 +24,8 @@ export const SettingsView: React.FC = () => {
     importStateJSON,
     setGuideOpen,
     startTour,
+    syncStatus,
+    setInstallModalOpen,
   } = usePlanner();
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -121,12 +124,31 @@ export const SettingsView: React.FC = () => {
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
               {currentUser?.isDemo
                 ? 'Demo preview · Sample data (not saved)'
-                : `${currentUser?.email ?? ''} · Stored privately on this device`}
+                : `${currentUser?.email ?? ''} · Cloud Sync (${syncStatus === 'synced' ? 'Connected' : syncStatus === 'syncing' ? 'Syncing…' : 'Offline cache'})`}
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setInstallModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 13px',
+              borderRadius: 11,
+              background: 'rgba(66, 196, 255, 0.14)',
+              border: '1px solid rgba(102, 212, 255, 0.32)',
+              color: '#bdf0ff',
+              fontSize: 13,
+            }}
+          >
+            <Smartphone size={14} />
+            <span>Install Phone & PC App</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setGuideOpen(true)}

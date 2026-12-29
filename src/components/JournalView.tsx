@@ -47,7 +47,7 @@ export const JournalView: React.FC = () => {
 
   return (
     <div
-      className="fade-in-view"
+      className="fade-in-view journal-studio-grid"
       style={{
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1.55fr) minmax(260px, 0.8fr)',

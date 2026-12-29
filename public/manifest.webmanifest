@@ -1,0 +1,19 @@
+{
+  "name": "Aurora — 2027 Personal Planner",
+  "short_name": "Aurora",
+  "description": "Personal planner synced across phone and PC under a Northern Lights sky.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070d14",
+  "theme_color": "#071419",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./aurora-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

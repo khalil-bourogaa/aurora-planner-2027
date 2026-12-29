@@ -89,7 +89,8 @@ export const HabitsView: React.FC = () => {
       </form>
 
       {/* 14-Day Habit Matrix */}
-      <div className="glass-card-deep" style={{ padding: 20 }}>
+      <div className="glass-card-deep habits-matrix-scroll" style={{ padding: 20 }}>
+        <div className="habits-matrix-inner">
         {/* Header dates */}
         <div
           style={{
@@ -218,6 +219,7 @@ export const HabitsView: React.FC = () => {
               </button>
             </div>
           ))}
+        </div>
         </div>
       </div>
     </div>

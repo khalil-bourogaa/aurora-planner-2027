@@ -183,6 +183,7 @@ export const GuideModal: React.FC = () => {
 
         {/* 2-Column Guide Body */}
         <div
+          className="guide-modal-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: '220px 1fr',

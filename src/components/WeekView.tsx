@@ -227,7 +227,7 @@ export const WeekView: React.FC = () => {
       {/* LIST VIEW (7 Tall Frosted Columns — Frames 00:11-00:12) */}
       {viewMode === 'list' && (
         <div
-          className="glass-card-deep"
+          className="glass-card-deep week-list-grid"
           style={{
             flex: 1,
             display: 'grid',
@@ -239,6 +239,7 @@ export const WeekView: React.FC = () => {
           {weekDays.map((col, idx) => (
             <div
               key={col.iso}
+              className="week-list-col"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
