@@ -148,12 +148,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.0"
-          NOTES="Aurora — 2027 Personal Planner (Windows .exe + Android .apk + Web), all synced in real time via Supabase Cloud.
+          cat << 'EOF' > release-notes.md
+          Aurora — 2027 Personal Planner (Windows .exe + Android .apk + Web), all synced in real time via Supabase Cloud.
 
-- **Windows Portable (.exe):** Double-click to run anywhere (no setup needed)
-- **Windows Setup (.exe):** Installs with Desktop & Start Menu shortcuts
-- **Android (.apk):** Download on your Android phone and tap Install
-- **Web App:** https://khalil-bourogaa.github.io/aurora-planner-2027/"
+          - **Windows Portable (.exe):** Double-click to run anywhere (no setup needed)
+          - **Windows Setup (.exe):** Installs with Desktop & Start Menu shortcuts
+          - **Android (.apk):** Download on your Android phone and tap Install
+          - **Web App:** https://khalil-bourogaa.github.io/aurora-planner-2027/
+          EOF
 
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" release-files/* --clobber -R "${{ github.repository }}"
@@ -161,6 +163,6 @@ jobs:
             gh release create "$TAG" release-files/* \
               -R "${{ github.repository }}" \
               --title "Aurora 2027 — Windows (.exe) & Android (.apk)" \
-              --notes "$NOTES" \
+              --notes-file release-notes.md \
               --latest
           fi
