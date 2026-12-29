@@ -25,6 +25,14 @@ export type MuscleGroup =
   | 'upperBack'
   | 'traps';
 
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  isDemo?: boolean;
+  createdAt: number;
+}
+
 export interface PlannerTask {
   id: string;
   title: string;
@@ -140,7 +148,7 @@ export interface UserSettings {
   name: string;
   waterGoalOz: number;
   auroraTheme: AuroraTheme;
-  useDemoDate: boolean; // true => Wed Dec 30, 2026 (matches showcase reel)
+  useDemoDate: boolean; // false for real users; true only in showcase demo
   currentDemoTimeMinutes: number; // 18*60 + 42 => 6:42 PM
 }
 
@@ -156,4 +164,5 @@ export interface PlannerState {
   focusSessions: FocusSession[];
   journalEntries: JournalEntry[];
   settings: UserSettings;
+  hasCompletedOnboarding: boolean;
 }

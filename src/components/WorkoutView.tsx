@@ -73,8 +73,8 @@ export const WorkoutView: React.FC = () => {
         });
       });
     });
-    // Include realistic baseline weight for Monday's warm-ups / accessories to match showcase
-    const displayVolume = totalVolume + 6000;
+    // Honest exact volume lifted from actually completed sets
+    const displayVolume = totalVolume;
     return {
       doneWorkouts,
       totalWorkouts: workoutDays.length,
@@ -378,8 +378,9 @@ export const WorkoutView: React.FC = () => {
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
-                          Last {lastSet?.lastWeight ?? 0} lb ×{' '}
-                          {lastSet?.lastReps ?? 0}
+                          {lastSet?.lastWeight
+                            ? `Last ${lastSet.lastWeight} lb × ${lastSet.lastReps}`
+                            : 'Not logged yet'}
                         </span>
                         <MoreHorizontal
                           size={15}
@@ -420,8 +421,9 @@ export const WorkoutView: React.FC = () => {
                           }}
                         >
                           <span>
-                            Best {ex.bestWeight} lb × {ex.bestReps},{' '}
-                            {ex.bestDate}
+                            {ex.bestWeight > 0
+                              ? `Best ${ex.bestWeight} lb × ${ex.bestReps}, ${ex.bestDate}`
+                              : 'No personal best yet'}
                           </span>
                           <MoreHorizontal size={15} />
                         </div>
@@ -493,7 +495,9 @@ export const WorkoutView: React.FC = () => {
                                   fontVariantNumeric: 'tabular-nums',
                                 }}
                               >
-                                {s.lastWeight} lb × {s.lastReps}
+                                {s.lastWeight > 0
+                                  ? `${s.lastWeight} lb × ${s.lastReps}`
+                                  : '—'}
                               </span>
 
                               {/* Weight stepper */}
@@ -940,79 +944,91 @@ export const WorkoutView: React.FC = () => {
 
             {bottomRightTab === 'pb' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-                {state.personalBests.map((pb) => (
-                  <div
-                    key={pb.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr auto 52px',
-                      alignItems: 'center',
-                      gap: 10,
-                      fontSize: 13.5,
-                    }}
-                  >
-                    <span style={{ color: 'rgba(255,255,255,0.92)' }}>
-                      {pb.exercise}
-                    </span>
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        color: '#ffffff',
-                      }}
-                    >
-                      {pb.value}
-                    </span>
-                    <span
-                      style={{
-                        textAlign: 'right',
-                        fontSize: 12.5,
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      {pb.date}
-                    </span>
+                {state.personalBests.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    Check off a set to record your first personal best.
                   </div>
-                ))}
+                ) : (
+                  state.personalBests.map((pb) => (
+                    <div
+                      key={pb.id}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr auto 52px',
+                        alignItems: 'center',
+                        gap: 10,
+                        fontSize: 13.5,
+                      }}
+                    >
+                      <span style={{ color: 'rgba(255,255,255,0.92)' }}>
+                        {pb.exercise}
+                      </span>
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: '#ffffff',
+                        }}
+                      >
+                        {pb.value}
+                      </span>
+                      <span
+                        style={{
+                          textAlign: 'right',
+                          fontSize: 12.5,
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {pb.date}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-                {state.workoutHistory.map((h) => (
-                  <div
-                    key={h.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr auto 52px',
-                      alignItems: 'center',
-                      gap: 10,
-                      fontSize: 13.5,
-                    }}
-                  >
-                    <span style={{ color: 'rgba(255,255,255,0.92)' }}>
-                      {h.title}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12.5,
-                        color: 'var(--mint-bright)',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {h.volumeLb > 0
-                        ? `${h.volumeLb.toLocaleString()} lb`
-                        : `${h.setsDone} session`}
-                    </span>
-                    <span
-                      style={{
-                        textAlign: 'right',
-                        fontSize: 12.5,
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      {h.date}
-                    </span>
+                {state.workoutHistory.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    Press Finish after a workout to log your session history.
                   </div>
-                ))}
+                ) : (
+                  state.workoutHistory.map((h) => (
+                    <div
+                      key={h.id}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr auto 52px',
+                        alignItems: 'center',
+                        gap: 10,
+                        fontSize: 13.5,
+                      }}
+                    >
+                      <span style={{ color: 'rgba(255,255,255,0.92)' }}>
+                        {h.title}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--mint-bright)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {h.volumeLb > 0
+                          ? `${h.volumeLb.toLocaleString()} lb`
+                          : `${h.setsDone} session`}
+                      </span>
+                      <span
+                        style={{
+                          textAlign: 'right',
+                          fontSize: 12.5,
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {h.date}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>

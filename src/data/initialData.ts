@@ -491,4 +491,5 @@ export const INITIAL_STATE: PlannerState = {
       updatedAt: '10:15 PM',
     },
   ],
+  hasCompletedOnboarding: true,
 };

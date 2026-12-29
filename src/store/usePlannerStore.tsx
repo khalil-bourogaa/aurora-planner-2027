@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
+  AuroraTheme,
   Exercise,
   Goal,
   JournalEntry,
@@ -8,13 +9,21 @@ import {
   ParsedTaskDraft,
   PlannerState,
   PlannerTask,
+  UserAccount,
   UserSettings,
   WorkoutDayPlan,
 } from '../types';
 import { DEMO_TODAY, INITIAL_STATE } from '../data/initialData';
+import { createFreshPlannerState } from '../data/freshData';
 import { formatDateISO, formatMinutesTo12h } from '../utils/parser';
-
-const STORAGE_KEY = 'aurora_planner_2027_v1';
+import {
+  authenticateAccount,
+  getDemoAccount,
+  getSavedSession,
+  getStorageKeyForUser,
+  registerAccount,
+  saveSession,
+} from '../utils/auth';
 
 interface FocusTimerState {
   durationMinutes: number;
@@ -28,7 +37,37 @@ interface RestTimerState {
   running: boolean;
 }
 
+interface OnboardingInput {
+  name: string;
+  waterGoalOz: number;
+  auroraTheme: AuroraTheme;
+  starterHabits: string[];
+  initialDrafts: ParsedTaskDraft[];
+}
+
 interface PlannerContextValue {
+  currentUser: UserAccount | null;
+  signUp: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  signIn: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  enterDemoMode: () => void;
+  signOut: () => void;
+  completeOnboarding: (opts: OnboardingInput) => void;
+
+  // Guide & Spotlight Tour
+  guideOpen: boolean;
+  setGuideOpen: (open: boolean) => void;
+  tourStep: number | null;
+  startTour: () => void;
+  setTourStep: (step: number | null) => void;
+  closeTour: () => void;
+
   state: PlannerState;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
@@ -90,36 +129,52 @@ interface PlannerContextValue {
 
   // Settings
   updateSettings: (patch: Partial<UserSettings>) => void;
-  resetDemoData: () => void;
+  clearAllData: () => void;
+  loadSampleData: () => void;
   importStateJSON: (json: string) => boolean;
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
 
-function loadState(): PlannerState {
+function loadStateForUser(user: UserAccount | null): PlannerState {
+  if (!user) {
+    return createFreshPlannerState('');
+  }
+  if (user.isDemo) {
+    return INITIAL_STATE;
+  }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_STATE;
+    const raw = localStorage.getItem(getStorageKeyForUser(user.id));
+    if (!raw) return createFreshPlannerState(user.name);
     const parsed = JSON.parse(raw) as PlannerState;
     if (!parsed || !parsed.settings || !Array.isArray(parsed.tasks)) {
-      return INITIAL_STATE;
+      return createFreshPlannerState(user.name);
+    }
+    if (typeof parsed.hasCompletedOnboarding !== 'boolean') {
+      parsed.hasCompletedOnboarding = true;
     }
     return parsed;
   } catch {
-    return INITIAL_STATE;
+    return createFreshPlannerState(user.name);
   }
 }
 
 export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PlannerState>(loadState);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() =>
+    getSavedSession()
+  );
+  const [state, setState] = useState<PlannerState>(() =>
+    loadStateForUser(getSavedSession())
+  );
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [lastAddedIds, setLastAddedIds] = useState<string[]>([]);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
   const undoTimeoutRef = useRef<number | null>(null);
 
   const todayISO = state.settings.useDemoDate ? DEMO_TODAY : formatDateISO(new Date());
   const [selectedDateISO, setSelectedDateISO] = useState<string>(todayISO);
 
-  // Sync selectedDateISO if demo date setting toggles
   useEffect(() => {
     setSelectedDateISO(todayISO);
   }, [todayISO]);
@@ -142,21 +197,113 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     ? state.settings.currentDemoTimeMinutes
     : liveNowMins;
 
-  // Persist to localStorage
+  // Persist to per-user localStorage key (never overwrite real accounts from demo mode)
   useEffect(() => {
+    if (!currentUser || currentUser.isDemo) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(getStorageKeyForUser(currentUser.id), JSON.stringify(state));
     } catch {
       // ignore storage quota
     }
-  }, [state]);
+  }, [state, currentUser]);
+
+  // Auth actions
+  const signUp = useCallback(
+    async (name: string, email: string, password: string) => {
+      const res = await registerAccount(name, email, password);
+      if (!res.ok) return res;
+      const fresh = createFreshPlannerState(res.account.name);
+      localStorage.setItem(getStorageKeyForUser(res.account.id), JSON.stringify(fresh));
+      setCurrentUser(res.account);
+      setState(fresh);
+      setActiveTab('today');
+      setLastAddedIds([]);
+      return { ok: true as const };
+    },
+    []
+  );
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const res = await authenticateAccount(email, password);
+    if (!res.ok) return res;
+    const loaded = loadStateForUser(res.account);
+    setCurrentUser(res.account);
+    setState(loaded);
+    setActiveTab('today');
+    setLastAddedIds([]);
+    return { ok: true as const };
+  }, []);
+
+  const enterDemoMode = useCallback(() => {
+    const demoAcc = getDemoAccount();
+    saveSession(demoAcc);
+    setCurrentUser(demoAcc);
+    setState(INITIAL_STATE);
+    setActiveTab('today');
+    setLastAddedIds([]);
+  }, []);
+
+  const signOut = useCallback(() => {
+    saveSession(null);
+    setCurrentUser(null);
+    setState(createFreshPlannerState(''));
+    setActiveTab('today');
+    setGuideOpen(false);
+    setTourStep(null);
+    setLastAddedIds([]);
+  }, []);
+
+  const completeOnboarding = useCallback((opts: OnboardingInput) => {
+    const now = Date.now();
+    const initialTasks: PlannerTask[] = opts.initialDrafts.map((d, i) => ({
+      id: `t-${now}-${i}`,
+      title: d.title,
+      date: d.date,
+      time: d.time,
+      timeMinutes: d.timeMinutes,
+      done: false,
+      createdAt: now + i,
+    }));
+
+    const starterHabits = opts.starterHabits.map((name, idx) => ({
+      id: `h-onb-${now}-${idx}`,
+      name,
+      streak: 0,
+      completedDates: [],
+      targetPerWeek: 7,
+    }));
+
+    setState((prev) => ({
+      ...prev,
+      tasks: [...prev.tasks, ...initialTasks],
+      habits: starterHabits.length > 0 ? starterHabits : prev.habits,
+      settings: {
+        ...prev.settings,
+        name: opts.name.trim() || prev.settings.name,
+        waterGoalOz: opts.waterGoalOz,
+        auroraTheme: opts.auroraTheme,
+      },
+      hasCompletedOnboarding: true,
+    }));
+  }, []);
+
+  // Guide & Spotlight Tour
+  const startTour = useCallback(() => {
+    setGuideOpen(false);
+    setActiveTab('today');
+    setTourStep(0);
+  }, []);
+
+  const closeTour = useCallback(() => {
+    setTourStep(null);
+  }, []);
 
   // Focus timer state
   const [focusTimer, setFocusTimer] = useState<FocusTimerState>({
     durationMinutes: 50,
     secondsLeft: 50 * 60,
     running: false,
-    linkedTaskTitle: 'Plan the launch',
+    linkedTaskTitle: 'Deep focus',
   });
 
   useEffect(() => {
@@ -164,7 +311,6 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const timer = window.setInterval(() => {
       setFocusTimer((prev) => {
         if (prev.secondsLeft <= 1) {
-          // Record completed session
           setState((s) => ({
             ...s,
             focusSessions: [
@@ -445,6 +591,12 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setState((prev) => ({ ...prev, activeWorkoutDayId: dayId }));
   }, []);
 
+  const shortTodayLabel = (() => {
+    const dt = new Date(`${todayISO}T12:00:00`);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${months[dt.getMonth()]} ${dt.getDate()}`;
+  })();
+
   const toggleWorkoutSet = useCallback(
     (dayId: string, exerciseId: string, setId: string) => {
       let newlyCompleted = false;
@@ -463,29 +615,31 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const allDone =
             nextExercises.length > 0 &&
             nextExercises.every((ex) => ex.sets.every((s) => s.done));
-          return { ...day, exercises: nextExercises, completed: allDone || day.completed };
+          return { ...day, exercises: nextExercises, completed: allDone };
         });
 
-        // Update Personal Bests if a completed set beats exercise best
         let nextPBs = prev.personalBests;
         const targetDay = nextWeek.find((d) => d.id === dayId);
         const targetEx = targetDay?.exercises.find((e) => e.id === exerciseId);
         const targetSet = targetEx?.sets.find((s) => s.id === setId);
         if (targetEx && targetSet && targetSet.done) {
-          const score = targetSet.weight * targetSet.reps;
+          const score = Math.max(1, targetSet.weight) * targetSet.reps;
           const bestScore = targetEx.bestWeight * targetEx.bestReps;
           if (score > bestScore) {
             targetEx.bestWeight = targetSet.weight;
             targetEx.bestReps = targetSet.reps;
-            targetEx.bestDate = 'Dec 30';
+            targetEx.bestDate = shortTodayLabel;
             const existsIdx = nextPBs.findIndex(
               (pb) => pb.exercise.toLowerCase() === targetEx.name.toLowerCase()
             );
             const updatedPB = {
               id: existsIdx >= 0 ? nextPBs[existsIdx].id : `pb-${Date.now()}`,
               exercise: targetEx.name,
-              value: `${targetSet.weight} lb × ${targetSet.reps}`,
-              date: 'Dec 30',
+              value:
+                targetSet.weight > 0
+                  ? `${targetSet.weight} lb × ${targetSet.reps}`
+                  : `${targetSet.reps} reps`,
+              date: shortTodayLabel,
             };
             if (existsIdx >= 0) {
               nextPBs = [
@@ -504,7 +658,7 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         startRestTimer(120);
       }
     },
-    [startRestTimer]
+    [startRestTimer, shortTodayLabel]
   );
 
   const updateWorkoutSet = useCallback(
@@ -549,8 +703,8 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const last = ex.sets[ex.sets.length - 1] ?? {
             weight: 100,
             reps: 8,
-            lastWeight: 100,
-            lastReps: 8,
+            lastWeight: 0,
+            lastReps: 0,
           };
           return {
             ...ex,
@@ -639,14 +793,14 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
               secondaryMuscles: ['shoulders', 'triceps'],
               bestWeight: weight,
               bestReps: reps,
-              bestDate: 'Dec 30',
+              bestDate: shortTodayLabel,
               sets: [
                 {
                   id: `set-${Date.now()}`,
                   weight,
                   reps,
-                  lastWeight: weight,
-                  lastReps: reps,
+                  lastWeight: 0,
+                  lastReps: 0,
                   done: true,
                 },
               ],
@@ -658,7 +812,6 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return { ...day, exercises: nextExercises, totalPlannedSets: totalSets };
         });
 
-        // Update PB if higher
         let nextPBs = prev.personalBests;
         const existingPB = nextPBs.find(
           (pb) => pb.exercise.toLowerCase() === exerciseName.toLowerCase()
@@ -667,67 +820,73 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
           id: existingPB?.id ?? `pb-${Date.now()}`,
           exercise: exerciseName,
           value: `${weight} lb × ${reps}`,
-          date: 'Dec 30',
+          date: shortTodayLabel,
         };
-        if (!existingPB || weight >= 185) {
-          nextPBs = [
-            pbEntry,
-            ...nextPBs.filter(
-              (pb) => pb.exercise.toLowerCase() !== exerciseName.toLowerCase()
-            ),
-          ];
-        }
+        nextPBs = [
+          pbEntry,
+          ...nextPBs.filter(
+            (pb) => pb.exercise.toLowerCase() !== exerciseName.toLowerCase()
+          ),
+        ];
 
         return { ...prev, workoutWeek: nextWeek, personalBests: nextPBs };
       });
       startRestTimer(120);
     },
-    [startRestTimer]
+    [startRestTimer, shortTodayLabel]
   );
 
-  const finishActiveWorkout = useCallback((dayId: string) => {
-    setState((prev) => {
-      const target = prev.workoutWeek.find((d) => d.id === dayId);
-      if (!target) return prev;
-      let setsDone = 0;
-      let volumeLb = 0;
-      const muscles: Partial<Record<MuscleGroup, number>> = {};
-      target.exercises.forEach((ex) => {
-        ex.sets.forEach((s) => {
-          if (s.done) {
-            setsDone += 1;
-            volumeLb += s.weight * s.reps;
-            ex.primaryMuscles.forEach((m) => {
-              muscles[m] = (muscles[m] ?? 0) + 1;
-            });
-            ex.secondaryMuscles.forEach((m) => {
-              muscles[m] = (muscles[m] ?? 0) + 1;
-            });
-          }
+  const finishActiveWorkout = useCallback(
+    (dayId: string) => {
+      setState((prev) => {
+        const target = prev.workoutWeek.find((d) => d.id === dayId);
+        if (!target) return prev;
+        let setsDone = 0;
+        let volumeLb = 0;
+        const muscles: Partial<Record<MuscleGroup, number>> = {};
+        target.exercises.forEach((ex) => {
+          ex.sets.forEach((s) => {
+            if (s.done) {
+              setsDone += 1;
+              volumeLb += s.weight * s.reps;
+              ex.primaryMuscles.forEach((m) => {
+                muscles[m] = (muscles[m] ?? 0) + 1;
+              });
+              ex.secondaryMuscles.forEach((m) => {
+                muscles[m] = (muscles[m] ?? 0) + 1;
+              });
+            }
+          });
         });
+
+        const nextWeek: WorkoutDayPlan[] = prev.workoutWeek.map((d) =>
+          d.id === dayId ? { ...d, completed: true } : d
+        );
+
+        const historyEntry = {
+          id: `wh-${Date.now()}`,
+          date: shortTodayLabel,
+          title: target.title,
+          setsDone,
+          volumeLb,
+          muscles,
+        };
+
+        return {
+          ...prev,
+          workoutWeek: nextWeek,
+          workoutHistory: [
+            historyEntry,
+            ...prev.workoutHistory.filter(
+              (h) => h.title !== target.title || h.date !== historyEntry.date
+            ),
+          ],
+        };
       });
-
-      const nextWeek: WorkoutDayPlan[] = prev.workoutWeek.map((d) =>
-        d.id === dayId ? { ...d, completed: true } : d
-      );
-
-      const historyEntry = {
-        id: `wh-${Date.now()}`,
-        date: target.dayShort.replace(/^\w+\s+/, 'Dec '),
-        title: target.title,
-        setsDone,
-        volumeLb,
-        muscles,
-      };
-
-      return {
-        ...prev,
-        workoutWeek: nextWeek,
-        workoutHistory: [historyEntry, ...prev.workoutHistory.filter((h) => h.title !== target.title || h.date !== historyEntry.date)],
-      };
-    });
-    setRestTimer({ secondsLeft: 120, running: false });
-  }, []);
+      setRestTimer({ secondsLeft: 120, running: false });
+    },
+    [shortTodayLabel]
+  );
 
   const getMuscleSetCounts = useCallback(
     (range: 'today' | '7d' | '30d'): Partial<Record<MuscleGroup, number>> => {
@@ -754,35 +913,13 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return counts;
       }
 
-      // 7 days: accumulate all completed sets in current week + recent history
+      // 7 days: real logged sets this week + logged history
       state.workoutWeek.forEach(accumulateDay);
-      state.workoutHistory.slice(0, 3).forEach((h) => {
+      state.workoutHistory.slice(0, range === '7d' ? 7 : 30).forEach((h) => {
         (Object.keys(h.muscles) as MuscleGroup[]).forEach((m) => {
           counts[m] = (counts[m] ?? 0) + (h.muscles[m] ?? 0);
         });
       });
-
-      if (range === '30d') {
-        // Scale 30d history smoothly to show rich full-body training volume
-        const baseline30: Partial<Record<MuscleGroup, number>> = {
-          chest: 18,
-          shoulders: 20,
-          triceps: 16,
-          biceps: 14,
-          lats: 18,
-          upperBack: 22,
-          traps: 10,
-          quads: 16,
-          hamstrings: 14,
-          glutes: 15,
-          calves: 10,
-          abs: 12,
-          forearms: 8,
-        };
-        (Object.keys(baseline30) as MuscleGroup[]).forEach((m) => {
-          counts[m] = (counts[m] ?? 0) + (baseline30[m] ?? 0);
-        });
-      }
 
       return counts;
     },
@@ -849,17 +986,33 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   }, []);
 
-  const resetDemoData = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState(INITIAL_STATE);
-    setSelectedDateISO(DEMO_TODAY);
+  const clearAllData = useCallback(() => {
+    setState((prev) => ({
+      ...createFreshPlannerState(prev.settings.name, {
+        waterGoalOz: prev.settings.waterGoalOz,
+        auroraTheme: prev.settings.auroraTheme,
+      }),
+      hasCompletedOnboarding: true,
+    }));
+  }, []);
+
+  const loadSampleData = useCallback(() => {
+    setState((prev) => ({
+      ...INITIAL_STATE,
+      settings: {
+        ...INITIAL_STATE.settings,
+        name: prev.settings.name || INITIAL_STATE.settings.name,
+        auroraTheme: prev.settings.auroraTheme,
+      },
+      hasCompletedOnboarding: true,
+    }));
   }, []);
 
   const importStateJSON = useCallback((json: string): boolean => {
     try {
       const parsed = JSON.parse(json) as PlannerState;
       if (!parsed || !parsed.settings || !Array.isArray(parsed.tasks)) return false;
-      setState(parsed);
+      setState({ ...parsed, hasCompletedOnboarding: true });
       return true;
     } catch {
       return false;
@@ -869,6 +1022,18 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
   return (
     <PlannerContext.Provider
       value={{
+        currentUser,
+        signUp,
+        signIn,
+        enterDemoMode,
+        signOut,
+        completeOnboarding,
+        guideOpen,
+        setGuideOpen,
+        tourStep,
+        startTour,
+        setTourStep,
+        closeTour,
         state,
         activeTab,
         setActiveTab,
@@ -912,7 +1077,8 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setFocusLinkedTask,
         saveJournalEntry,
         updateSettings,
-        resetDemoData,
+        clearAllData,
+        loadSampleData,
         importStateJSON,
       }}
     >

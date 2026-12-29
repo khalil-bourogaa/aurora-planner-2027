@@ -322,36 +322,42 @@ export const FocusView: React.FC = () => {
           }}
         >
           <span style={{ fontSize: 13, fontWeight: 600 }}>Recent sessions</span>
-          {state.focusSessions.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 14,
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.07)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 500 }}>{s.label}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  {s.completedAt}
-                </div>
-              </div>
-              <span
+          {state.focusSessions.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              No sessions completed yet. Start a timer to log your first one.
+            </div>
+          ) : (
+            state.focusSessions.map((s) => (
+              <div
+                key={s.id}
                 style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: 'var(--mint-bright)',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(255,255,255,0.04)',
+                  border: '1px solid rgba(255,255,255,0.07)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                 }}
               >
-                {s.durationMinutes}m
-              </span>
-            </div>
-          ))}
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>{s.label}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {s.completedAt}
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--mint-bright)',
+                  }}
+                >
+                  {s.durationMinutes}m
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

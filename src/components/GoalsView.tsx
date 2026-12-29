@@ -94,6 +94,18 @@ export const GoalsView: React.FC = () => {
 
         {/* Goals List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {state.goals.length === 0 && (
+            <div
+              style={{
+                padding: '28px 16px',
+                textAlign: 'center',
+                color: 'var(--text-secondary)',
+                fontSize: 14,
+              }}
+            >
+              No goals yet — type a 2027 goal above (like <strong style={{ color: '#fff' }}>Launch my project</strong> or <strong style={{ color: '#fff' }}>Read 12 books</strong>) and press Add goal.
+            </div>
+          )}
           {state.goals.map((goal) => {
             const isExpanded = expandedGoalId === goal.id;
             const totalSteps = goal.steps.length;

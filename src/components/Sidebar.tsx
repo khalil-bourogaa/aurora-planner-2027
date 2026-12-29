@@ -7,7 +7,9 @@ import {
   Dumbbell,
   Timer,
   BookOpen,
+  HelpCircle,
   SlidersHorizontal,
+  LogOut,
 } from 'lucide-react';
 import { NavTab } from '../types';
 import { usePlanner } from '../store/usePlannerStore';
@@ -23,7 +25,15 @@ const TOP_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ size?:
 ];
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, focusTimer } = usePlanner();
+  const {
+    currentUser,
+    signOut,
+    activeTab,
+    setActiveTab,
+    focusTimer,
+    guideOpen,
+    setGuideOpen,
+  } = usePlanner();
 
   return (
     <aside className="sidebar-rail" aria-label="Primary navigation">
@@ -59,15 +69,40 @@ export const Sidebar: React.FC = () => {
         })}
       </nav>
 
-      <div className="sidebar-nav-group">
+      <div className="sidebar-nav-group" style={{ gap: 4 }}>
+        <button
+          type="button"
+          className={`sidebar-btn ${guideOpen ? 'active' : ''}`}
+          onClick={() => setGuideOpen(true)}
+          title="How Aurora works (Guide & Tour)"
+        >
+          <HelpCircle size={18} strokeWidth={1.75} />
+          <span>Guide</span>
+        </button>
+
         <button
           type="button"
           className={`sidebar-btn ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
           title="Settings"
         >
-          <SlidersHorizontal size={19} strokeWidth={activeTab === 'settings' ? 2.1 : 1.75} />
+          <SlidersHorizontal size={18} strokeWidth={activeTab === 'settings' ? 2.1 : 1.75} />
           <span>Settings</span>
+        </button>
+
+        <button
+          type="button"
+          className="sidebar-btn"
+          onClick={signOut}
+          title={
+            currentUser
+              ? `Sign out (${currentUser.name})`
+              : 'Sign out'
+          }
+          style={{ opacity: 0.8 }}
+        >
+          <LogOut size={17} strokeWidth={1.75} />
+          <span>{currentUser?.isDemo ? 'Exit' : 'Sign out'}</span>
         </button>
       </div>
     </aside>

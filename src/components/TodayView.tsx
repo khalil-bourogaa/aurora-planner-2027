@@ -69,6 +69,7 @@ export const TodayView: React.FC = () => {
     setFocusPreset,
     toggleFocusRunning,
     updateSettings,
+    setGuideOpen,
   } = usePlanner();
 
   const [sentence, setSentence] = useState('');
@@ -392,6 +393,41 @@ export const TodayView: React.FC = () => {
               </button>
             </div>
           )}
+
+          {/* Friendly starter prompt when Today is blank */}
+          {parsedDrafts.length === 0 && lastAddedCount === 0 && dayTasks.length === 0 && (
+            <div
+              style={{
+                marginTop: 10,
+                paddingLeft: 6,
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                fontSize: 12.5,
+                color: 'rgba(226, 244, 240, 0.78)',
+              }}
+            >
+              <span>Try:</span>
+              <button
+                type="button"
+                className="draft-chip"
+                onClick={() => {
+                  setSentence('gym at 8, call Sam at 9, plan the launch');
+                  inputRef.current?.focus();
+                }}
+              >
+                “gym at 8, call Sam at 9, plan the launch”
+              </button>
+              <button
+                type="button"
+                className="draft-chip add-time"
+                onClick={() => setGuideOpen(true)}
+              >
+                How it works
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -690,35 +726,58 @@ export const TodayView: React.FC = () => {
             </div>
 
             <div className="today-task-list">
-              {state.habits.slice(0, 4).map((habit) => {
-                const done = habit.completedDates.includes(todayISO);
-                return (
-                  <div
-                    key={habit.id}
-                    className="today-task-row"
-                    onClick={() => toggleHabitForDate(habit.id, todayISO)}
+              {state.habits.length === 0 ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    paddingTop: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    No habits tracked yet.
+                  </span>
+                  <button
+                    type="button"
+                    className="draft-chip add-time"
+                    onClick={() => setActiveTab('habits')}
                   >
-                    <span className={`mint-check ${done ? 'checked' : ''}`}>
-                      {done && <Check size={12} strokeWidth={3} />}
-                    </span>
-                    <span
-                      className={`today-task-title ${done ? 'done' : ''}`}
+                    + Add your first habit
+                  </button>
+                </div>
+              ) : (
+                state.habits.slice(0, 4).map((habit) => {
+                  const done = habit.completedDates.includes(todayISO);
+                  return (
+                    <div
+                      key={habit.id}
+                      className="today-task-row"
+                      onClick={() => toggleHabitForDate(habit.id, todayISO)}
                     >
-                      {habit.name}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 500,
-                        color: done ? 'var(--mint-bright)' : 'var(--text-secondary)',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {habit.streak}
-                    </span>
-                  </div>
-                );
-              })}
+                      <span className={`mint-check ${done ? 'checked' : ''}`}>
+                        {done && <Check size={12} strokeWidth={3} />}
+                      </span>
+                      <span
+                        className={`today-task-title ${done ? 'done' : ''}`}
+                      >
+                        {habit.name}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 500,
+                          color: done ? 'var(--mint-bright)' : 'var(--text-secondary)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {habit.streak}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 

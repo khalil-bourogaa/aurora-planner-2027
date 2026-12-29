@@ -82,7 +82,7 @@ export const JournalView: React.FC = () => {
               Evening reflection
             </h1>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-              {activeDate === todayISO ? 'Today · December 30' : activeDate}
+              {activeDate === todayISO ? `Today · ${activeDate}` : activeDate}
             </div>
           </div>
 
@@ -218,6 +218,11 @@ export const JournalView: React.FC = () => {
           <span>Past entries</span>
         </div>
 
+        {state.journalEntries.length === 0 && (
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+            No saved entries yet. Write your first reflection on the left and press Save entry.
+          </div>
+        )}
         {state.journalEntries.map((entry) => {
           const isSelected = entry.date === activeDate;
           return (

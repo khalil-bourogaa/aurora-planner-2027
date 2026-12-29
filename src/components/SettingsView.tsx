@@ -1,10 +1,29 @@
 import React, { useState } from 'react';
-import { Download, RotateCcw, Upload } from 'lucide-react';
+import {
+  BookOpen,
+  Compass,
+  Download,
+  LogOut,
+  RotateCcw,
+  Sparkles,
+  Upload,
+  User,
+} from 'lucide-react';
 import { usePlanner } from '../store/usePlannerStore';
 import { AuroraTheme } from '../types';
 
 export const SettingsView: React.FC = () => {
-  const { state, updateSettings, resetDemoData, importStateJSON } = usePlanner();
+  const {
+    currentUser,
+    signOut,
+    state,
+    updateSettings,
+    clearAllData,
+    loadSampleData,
+    importStateJSON,
+    setGuideOpen,
+    startTour,
+  } = usePlanner();
   const [statusMsg, setStatusMsg] = useState('');
 
   const handleExport = () => {
@@ -58,13 +77,112 @@ export const SettingsView: React.FC = () => {
         display: 'flex',
         flexDirection: 'column',
         gap: 18,
-        maxWidth: 740,
+        maxWidth: 760,
         width: '100%',
         paddingBottom: 28,
       }}
     >
       <h1 className="view-h1">Settings</h1>
 
+      {/* Account & Guide Card */}
+      <div
+        className="glass-card-deep"
+        style={{
+          padding: '20px 24px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              background: 'rgba(86, 240, 190, 0.2)',
+              border: '1px solid rgba(94, 244, 196, 0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--mint-bright)',
+              fontWeight: 600,
+              fontSize: 16,
+            }}
+          >
+            {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <User size={18} />}
+          </div>
+          <div>
+            <div style={{ fontSize: 15.5, fontWeight: 600 }}>
+              {currentUser?.name ?? state.settings.name}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {currentUser?.isDemo
+                ? 'Demo preview · Sample data (not saved)'
+                : `${currentUser?.email ?? ''} · Stored privately on this device`}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 13px',
+              borderRadius: 11,
+              background: 'rgba(255,255,255,0.08)',
+              fontSize: 13,
+            }}
+          >
+            <BookOpen size={14} color="#56f0be" />
+            <span>Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={startTour}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 13px',
+              borderRadius: 11,
+              background: 'rgba(255,255,255,0.08)',
+              fontSize: 13,
+            }}
+          >
+            <Compass size={14} color="#56f0be" />
+            <span>Quick tour</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={signOut}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 13px',
+              borderRadius: 11,
+              background: 'rgba(248, 113, 113, 0.14)',
+              border: '1px solid rgba(248, 113, 113, 0.3)',
+              color: '#fca5a5',
+              fontSize: 13,
+            }}
+          >
+            <LogOut size={14} />
+            <span>{currentUser?.isDemo ? 'Exit demo' : 'Sign out'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Preferences & Data Card */}
       <div
         className="glass-card-deep"
         style={{
@@ -171,59 +289,7 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Demo Date Mode Toggle */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '14px 16px',
-            borderRadius: 14,
-            background: 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.08)',
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 14.5, fontWeight: 500 }}>
-              Showcase date (Dec 30, 2026)
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Turn off to switch to your live system clock and calendar date.
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              updateSettings({ useDemoDate: !state.settings.useDemoDate })
-            }
-            style={{
-              width: 48,
-              height: 28,
-              borderRadius: 999,
-              padding: 3,
-              background: state.settings.useDemoDate
-                ? '#56f0be'
-                : 'rgba(255,255,255,0.16)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: state.settings.useDemoDate
-                ? 'flex-end'
-                : 'flex-start',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <span
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: '50%',
-                background: state.settings.useDemoDate ? '#062118' : '#ffffff',
-              }}
-            />
-          </button>
-        </div>
-
-        {/* Backup & Reset */}
+        {/* Backup, Sample Data, & Clear Data */}
         <div
           style={{
             borderTop: '1px solid rgba(255,255,255,0.08)',
@@ -276,8 +342,31 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              resetDemoData();
-              setStatusMsg('Demo data restored.');
+              loadSampleData();
+              setStatusMsg('Sample showcase data loaded.');
+              setTimeout(() => setStatusMsg(''), 2500);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '9px 15px',
+              borderRadius: 12,
+              background: 'rgba(86, 240, 190, 0.12)',
+              border: '1px solid rgba(94, 244, 196, 0.3)',
+              color: 'var(--mint-bright)',
+              fontSize: 13.5,
+            }}
+          >
+            <Sparkles size={15} />
+            <span>Load sample data</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearAllData();
+              setStatusMsg('Cleared! Everything is back to a clean slate.');
               setTimeout(() => setStatusMsg(''), 2500);
             }}
             style={{
@@ -294,7 +383,7 @@ export const SettingsView: React.FC = () => {
             }}
           >
             <RotateCcw size={15} />
-            <span>Reset demo data</span>
+            <span>Clear all data</span>
           </button>
         </div>
 
