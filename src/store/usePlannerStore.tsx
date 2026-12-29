@@ -15,6 +15,12 @@ import {
 } from '../types';
 import { DEMO_TODAY, INITIAL_STATE } from '../data/initialData';
 import { createFreshPlannerState } from '../data/freshData';
+import {
+  buildExercisesForPreset,
+  EXERCISE_LIBRARY,
+  instantiateExerciseFromTemplate,
+  WORKOUT_SPLIT_PRESETS,
+} from '../data/workoutLibrary';
 import { formatDateISO, formatMinutesTo12h } from '../utils/parser';
 import {
   authenticateAccount,
@@ -107,6 +113,14 @@ interface PlannerContextValue {
   updateWorkoutSet: (dayId: string, exerciseId: string, setId: string, weight: number, reps: number) => void;
   addWorkoutSet: (dayId: string, exerciseId: string) => void;
   removeWorkoutSet: (dayId: string, exerciseId: string) => void;
+  addExerciseToWorkoutDay: (
+    dayId: string,
+    templateIdOrCustom:
+      | { kind: 'template'; templateId: string }
+      | { kind: 'custom'; name: string; primaryMuscles: MuscleGroup[]; secondaryMuscles: MuscleGroup[]; weight: number; reps: number; sets: number }
+  ) => string | undefined;
+  removeExerciseFromWorkoutDay: (dayId: string, exerciseId: string) => void;
+  applyWorkoutSplitPreset: (dayId: string, presetId: string) => void;
   quickLogWorkoutSet: (dayId: string, exerciseName: string, weight: number, reps: number, matchedExerciseId?: string) => void;
   finishActiveWorkout: (dayId: string) => void;
   getMuscleSetCounts: (range: 'today' | '7d' | '30d') => Partial<Record<MuscleGroup, number>>;
@@ -742,6 +756,110 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   }, []);
 
+  const addExerciseToWorkoutDay = useCallback(
+    (
+      dayId: string,
+      spec:
+        | { kind: 'template'; templateId: string }
+        | {
+            kind: 'custom';
+            name: string;
+            primaryMuscles: MuscleGroup[];
+            secondaryMuscles: MuscleGroup[];
+            weight: number;
+            reps: number;
+            sets: number;
+          }
+    ): string | undefined => {
+      let created: Exercise | null = null;
+      if (spec.kind === 'template') {
+        const tpl = EXERCISE_LIBRARY.find((t) => t.id === spec.templateId);
+        if (!tpl) return undefined;
+        created = instantiateExerciseFromTemplate(tpl);
+      } else {
+        const clean = spec.name.trim();
+        if (!clean) return undefined;
+        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        created = {
+          id: `ex-custom-${stamp}`,
+          name: clean,
+          primaryMuscles:
+            spec.primaryMuscles.length > 0 ? spec.primaryMuscles : ['chest'],
+          secondaryMuscles: spec.secondaryMuscles,
+          bestWeight: 0,
+          bestReps: 0,
+          bestDate: '—',
+          sets: Array.from({ length: Math.max(1, spec.sets) }, (_, i) => ({
+            id: `set-${stamp}-${i + 1}`,
+            weight: Math.max(0, spec.weight),
+            reps: Math.max(1, spec.reps),
+            lastWeight: 0,
+            lastReps: 0,
+            done: false,
+          })),
+        };
+      }
+
+      if (!created) return undefined;
+      const newEx = created;
+      setState((prev) => ({
+        ...prev,
+        workoutWeek: prev.workoutWeek.map((day) => {
+          if (day.id !== dayId) return day;
+          const nextExercises = [...day.exercises, newEx];
+          const totalSets = nextExercises.reduce((sum, e) => sum + e.sets.length, 0);
+          return {
+            ...day,
+            type: 'strength',
+            title: day.type === 'rest' ? 'Custom workout' : day.title,
+            exercises: nextExercises,
+            totalPlannedSets: totalSets,
+            completed: false,
+          };
+        }),
+      }));
+      return newEx.id;
+    },
+    []
+  );
+
+  const removeExerciseFromWorkoutDay = useCallback(
+    (dayId: string, exerciseId: string) => {
+      setState((prev) => ({
+        ...prev,
+        workoutWeek: prev.workoutWeek.map((day) => {
+          if (day.id !== dayId) return day;
+          const nextExercises = day.exercises.filter((e) => e.id !== exerciseId);
+          const totalSets = nextExercises.reduce((sum, e) => sum + e.sets.length, 0);
+          return { ...day, exercises: nextExercises, totalPlannedSets: totalSets };
+        }),
+      }));
+    },
+    []
+  );
+
+  const applyWorkoutSplitPreset = useCallback((dayId: string, presetId: string) => {
+    const preset = WORKOUT_SPLIT_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    const exercises = buildExercisesForPreset(presetId);
+    const totalSets = exercises.reduce((sum, e) => sum + e.sets.length, 0);
+    setState((prev) => ({
+      ...prev,
+      workoutWeek: prev.workoutWeek.map((day) =>
+        day.id !== dayId
+          ? day
+          : {
+              ...day,
+              type: 'strength',
+              title: preset.title,
+              exercises,
+              totalPlannedSets: totalSets,
+              completed: false,
+            }
+      ),
+    }));
+  }, []);
+
   const quickLogWorkoutSet = useCallback(
     (
       dayId: string,
@@ -1063,6 +1181,9 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateWorkoutSet,
         addWorkoutSet,
         removeWorkoutSet,
+        addExerciseToWorkoutDay,
+        removeExerciseFromWorkoutDay,
+        applyWorkoutSplitPreset,
         quickLogWorkoutSet,
         finishActiveWorkout,
         getMuscleSetCounts,

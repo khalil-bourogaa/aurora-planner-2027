@@ -7,9 +7,10 @@ import {
   parseDaySentence,
   parseISODate,
 } from '../utils/parser';
-import { ParsedTaskDraft } from '../types';
+import { ParsedTaskDraft, MuscleGroup } from '../types';
 import { AnatomyFigure } from './AnatomyFigure';
 import { WaterGlass } from './WaterGlass';
+import { MUSCLE_DISPLAY_NAMES } from '../data/workoutLibrary';
 
 const WEEKDAYS_LONG = [
   'Sunday',
@@ -217,9 +218,11 @@ export const TodayView: React.FC = () => {
     return idx === -1 ? visibleTasks.length : idx;
   }, [visibleTasks, isViewingToday, nowMinutes]);
 
-  // Active Workout summary for Today card
+  // Active Workout summary for Today card (uses activeWorkoutDayId so split changes sync immediately!)
   const activeWorkout =
-    state.workoutWeek.find((w) => w.date === todayISO) ?? state.workoutWeek[2];
+    state.workoutWeek.find((w) => w.id === state.activeWorkoutDayId) ??
+    state.workoutWeek.find((w) => w.date === todayISO) ??
+    state.workoutWeek[2];
   const workoutSetsTotal =
     activeWorkout.exercises.reduce((sum, e) => sum + e.sets.length, 0) ||
     activeWorkout.totalPlannedSets;
@@ -228,16 +231,35 @@ export const TodayView: React.FC = () => {
     0
   );
 
-  // Preview target muscles on the Today Workout card (illuminates primary target muscles cleanly)
-  const workoutPreviewMuscles = useMemo(() => {
-    const map: Record<string, number> = {};
+  // Separate trained (mint) vs planned (cyan-blue) muscles on Today's Workout card!
+  const { trainedTodayMuscles, plannedTodayMuscles, targetMuscleSummary } = useMemo(() => {
+    const trained: Partial<Record<MuscleGroup, number>> = {};
+    const planned: Partial<Record<MuscleGroup, number>> = {};
+    const orderedTargets: MuscleGroup[] = [];
+
     activeWorkout.exercises.forEach((ex) => {
       const done = ex.sets.filter((s) => s.done).length;
       ex.primaryMuscles.forEach((m) => {
-        map[m] = Math.max(map[m] ?? 0, Math.max(2, done + 1));
+        planned[m] = (planned[m] ?? 0) + ex.sets.length;
+        if (done > 0) trained[m] = (trained[m] ?? 0) + done;
+        if (!orderedTargets.includes(m)) orderedTargets.push(m);
+      });
+      ex.secondaryMuscles.forEach((m) => {
+        planned[m] = (planned[m] ?? 0) + Math.max(1, Math.ceil(ex.sets.length * 0.5));
+        if (done > 0) trained[m] = (trained[m] ?? 0) + done;
       });
     });
-    return map;
+
+    const summary = orderedTargets
+      .slice(0, 3)
+      .map((m) => MUSCLE_DISPLAY_NAMES[m])
+      .join(' · ');
+
+    return {
+      trainedTodayMuscles: trained,
+      plannedTodayMuscles: planned,
+      targetMuscleSummary: summary,
+    };
   }, [activeWorkout]);
 
   // Water for today
@@ -519,11 +541,12 @@ export const TodayView: React.FC = () => {
             )}
           </div>
 
-          {/* 2. WORKOUT CARD (With rising anatomical muscle figure!) */}
+          {/* 2. WORKOUT CARD (With rising anatomical muscle figure showing planned vs trained!) */}
           <div className="glass-card widget-card workout-widget-card">
             <div className="workout-widget-figure">
               <AnatomyFigure
-                muscles={workoutPreviewMuscles}
+                muscles={trainedTodayMuscles}
+                plannedMuscles={plannedTodayMuscles}
                 mode="front"
                 height={224}
               />
@@ -534,14 +557,14 @@ export const TodayView: React.FC = () => {
                 style={{
                   fontSize: 12,
                   fontWeight: 500,
-                  color: 'var(--text-secondary)',
+                  color: workoutSetsDone > 0 ? 'var(--mint-bright)' : '#9ee8ff',
                 }}
               >
-                Workout
+                {workoutSetsDone > 0 ? 'In progress' : 'Training today'}
               </span>
               <div
                 style={{
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: 600,
                   letterSpacing: '-0.02em',
                   lineHeight: 1.15,
@@ -550,16 +573,27 @@ export const TodayView: React.FC = () => {
               >
                 {activeWorkout.title}
               </div>
+              {targetMuscleSummary && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    color: 'rgba(182, 236, 255, 0.88)',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {targetMuscleSummary}
+                </div>
+              )}
               <div
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 12,
                   color: 'var(--text-secondary)',
-                  marginBottom: 18,
+                  marginBottom: 12,
                 }}
               >
                 {workoutSetsDone > 0
-                  ? `${workoutSetsDone} of ${workoutSetsTotal} sets`
-                  : `${workoutSetsTotal} sets`}
+                  ? `${workoutSetsDone} of ${workoutSetsTotal} sets done`
+                  : `${workoutSetsTotal} sets planned`}
               </div>
 
               <button
@@ -570,7 +604,9 @@ export const TodayView: React.FC = () => {
               >
                 {workoutSetsDone >= workoutSetsTotal && workoutSetsTotal > 0
                   ? 'Done ✓'
-                  : 'Start'}
+                  : workoutSetsDone > 0
+                    ? 'Continue'
+                    : 'Start'}
               </button>
             </div>
           </div>
