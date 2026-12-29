@@ -4,6 +4,8 @@ import {
   Cloud,
   Copy,
   Download,
+  ExternalLink,
+  Globe,
   Laptop,
   Share,
   Smartphone,
@@ -12,6 +14,10 @@ import {
 import { usePlanner } from '../store/usePlannerStore';
 
 const LIVE_URL = 'https://khalil-bourogaa.github.io/aurora-planner-2027/';
+const RELEASES_URL = 'https://github.com/khalil-bourogaa/aurora-planner-2027/releases/latest';
+const WIN_PORTABLE_URL = `${RELEASES_URL}/download/Aurora-2027-Windows-Portable.exe`;
+const WIN_SETUP_URL = `${RELEASES_URL}/download/Aurora-2027-Windows-Setup.exe`;
+const ANDROID_APK_URL = `${RELEASES_URL}/download/Aurora-2027-Android.apk`;
 
 export const InstallAppModal: React.FC = () => {
   const {
@@ -24,7 +30,7 @@ export const InstallAppModal: React.FC = () => {
     currentUser,
   } = usePlanner();
 
-  const [deviceTab, setDeviceTab] = useState<'iphone' | 'android' | 'pc'>('iphone');
+  const [deviceTab, setDeviceTab] = useState<'android' | 'pc' | 'iphone'>('android');
   const [copied, setCopied] = useState(false);
 
   if (!installModalOpen) return null;
@@ -61,7 +67,7 @@ export const InstallAppModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 580,
+          maxWidth: 610,
           maxHeight: '90vh',
           overflowY: 'auto',
           padding: '24px 24px 22px',
@@ -95,11 +101,11 @@ export const InstallAppModal: React.FC = () => {
               <span>
                 {currentUser && !currentUser.isDemo
                   ? syncStatus === 'synced'
-                    ? 'Cloud Sync Active · Phone & PC Connected'
+                    ? 'Cloud Sync Active · APK, EXE & Web Connected'
                     : syncStatus === 'syncing'
-                      ? 'Syncing to Cloud...'
+                      ? 'Syncing to Cloud…'
                       : 'Saved locally · Will sync when online'
-                  : 'Real-Time Cloud Sync Ready'}
+                  : 'Real-Time Cloud Sync Across APK, EXE & Web'}
               </span>
             </div>
             <h2
@@ -109,7 +115,7 @@ export const InstallAppModal: React.FC = () => {
                 fontWeight: 500,
               }}
             >
-              Install Aurora on Phone & PC
+              Get Aurora Apps (Android APK, Windows EXE & Web)
             </h2>
           </div>
 
@@ -131,46 +137,144 @@ export const InstallAppModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Native 1-Click Install CTA when available */}
+        {/* Direct Native Download Cards: Android .apk + Windows .exe */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gap: 10,
+          }}
+        >
+          {/* Android APK Card */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 16,
+              background: 'rgba(86, 240, 190, 0.09)',
+              border: '1px solid rgba(94, 244, 196, 0.34)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <Smartphone size={18} color="#56f0be" />
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 600 }}>Android App</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  Signed installable .apk
+                </div>
+              </div>
+            </div>
+            <a
+              href={ANDROID_APK_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="pill-mint-btn"
+              style={{
+                textDecoration: 'none',
+                textAlign: 'center',
+                padding: '9px 14px',
+                fontSize: 13,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <Download size={14} />
+              <span>Download .APK</span>
+            </a>
+          </div>
+
+          {/* Windows EXE Card */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 16,
+              background: 'rgba(66, 196, 255, 0.09)',
+              border: '1px solid rgba(102, 212, 255, 0.34)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <Laptop size={18} color="#66d4ff" />
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 600 }}>Windows PC App</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  Desktop Portable & Setup .exe
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <a
+                href={WIN_PORTABLE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="pill-white-btn"
+                style={{
+                  flex: 1,
+                  textDecoration: 'none',
+                  textAlign: 'center',
+                  padding: '9px 10px',
+                  fontSize: 12.5,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                }}
+              >
+                <Download size={13} />
+                <span>Portable .EXE</span>
+              </a>
+              <a
+                href={WIN_SETUP_URL}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  textDecoration: 'none',
+                  padding: '9px 10px',
+                  borderRadius: 999,
+                  background: 'rgba(255,255,255,0.1)',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: '#fff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                }}
+              >
+                Setup
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Native PWA Install shortcut when available */}
         {canInstallPWA && !isStandaloneApp && (
           <button
             type="button"
-            className="pill-mint-btn"
             onClick={() => triggerPWAInstall()}
             style={{
-              padding: '12px 20px',
-              fontSize: 14.5,
+              padding: '10px 16px',
+              borderRadius: 13,
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              fontSize: 13,
+              fontWeight: 500,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 8,
             }}
           >
-            <Download size={16} />
-            <span>Install Aurora App on This Device</span>
+            <Globe size={15} color="#56f0be" />
+            <span>Or Install Instant Web App in 1 Click</span>
           </button>
         )}
 
-        {isStandaloneApp && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 12,
-              background: 'rgba(86, 240, 190, 0.14)',
-              border: '1px solid rgba(94, 244, 196, 0.35)',
-              fontSize: 13,
-              color: 'var(--mint-bright)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <Check size={15} />
-            <span>Running as an installed standalone app!</span>
-          </div>
-        )}
-
-        {/* QR Code + Link for opening on your phone */}
+        {/* QR Code + Website URL */}
         <div
           style={{
             display: 'flex',
@@ -186,8 +290,8 @@ export const InstallAppModal: React.FC = () => {
           <img
             src={qrUrl}
             alt="Scan to open Aurora on your phone"
-            width={108}
-            height={108}
+            width={104}
+            height={104}
             style={{
               borderRadius: 12,
               border: '1px solid rgba(94, 244, 196, 0.35)',
@@ -196,12 +300,12 @@ export const InstallAppModal: React.FC = () => {
             }}
           />
           <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 600 }}>
-              Open on your phone in 2 seconds
+            <div style={{ fontSize: 14, fontWeight: 600 }}>
+              Web App & Phone QR Code
             </div>
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-              Scan this QR code with your phone camera, then sign in with the{' '}
-              <strong style={{ color: '#fff' }}>same email & password</strong>. Every task, workout set, water glass, and habit syncs live!
+              Scan with your phone to open the website or grab the Android APK. Sign in with the{' '}
+              <strong style={{ color: '#fff' }}>same account</strong> on Android, Windows, and Web — everything syncs live!
             </p>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
@@ -242,11 +346,25 @@ export const InstallAppModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Device Install Steps */}
+        {/* Device Guide Tabs */}
         <div
           className="segmented-bar"
           style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr' }}
         >
+          <button
+            type="button"
+            className={`segmented-item ${deviceTab === 'android' ? 'active' : ''}`}
+            onClick={() => setDeviceTab('android')}
+          >
+            Android (.APK)
+          </button>
+          <button
+            type="button"
+            className={`segmented-item ${deviceTab === 'pc' ? 'active' : ''}`}
+            onClick={() => setDeviceTab('pc')}
+          >
+            Windows (.EXE)
+          </button>
           <button
             type="button"
             className={`segmented-item ${deviceTab === 'iphone' ? 'active' : ''}`}
@@ -254,85 +372,60 @@ export const InstallAppModal: React.FC = () => {
           >
             iPhone / iPad
           </button>
-          <button
-            type="button"
-            className={`segmented-item ${deviceTab === 'android' ? 'active' : ''}`}
-            onClick={() => setDeviceTab('android')}
-          >
-            Android
-          </button>
-          <button
-            type="button"
-            className={`segmented-item ${deviceTab === 'pc' ? 'active' : ''}`}
-            onClick={() => setDeviceTab('pc')}
-          >
-            PC / Mac
-          </button>
         </div>
 
         <div
           style={{
-            padding: '14px 16px',
+            padding: '13px 15px',
             borderRadius: 14,
             background: 'rgba(255,255,255,0.035)',
             border: '1px solid rgba(255,255,255,0.08)',
-            fontSize: 13.5,
+            fontSize: 13,
             lineHeight: 1.6,
             color: 'rgba(235, 248, 244, 0.9)',
           }}
         >
-          {deviceTab === 'iphone' && (
-            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li>Open the link above in <strong>Safari</strong> on your iPhone.</li>
-              <li>
-                Tap the <Share size={13} style={{ verticalAlign: 'middle' }} />{' '}
-                <strong>Share</strong> button at the bottom of Safari.
-              </li>
-              <li>
-                Scroll down and tap <strong>Add to Home Screen</strong> →{' '}
-                <strong>Add</strong>. Aurora opens full-screen like a native app!
-              </li>
-            </ol>
-          )}
           {deviceTab === 'android' && (
-            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li>Open the link above in <strong>Chrome</strong> on Android.</li>
-              <li>
-                Tap the <strong>Install App</strong> banner (or menu <strong>⋮ → Install app</strong>).
-              </li>
-              <li>
-                Aurora is added directly to your app drawer and Home Screen with full-screen UI.
-              </li>
+            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <li>Tap <strong>Download .APK</strong> above on your Android phone.</li>
+              <li>Open the downloaded <code>Aurora-2027-Android.apk</code> file (allow install from browser if prompted).</li>
+              <li>Open <strong>Aurora 2027</strong> and sign in with your account to sync live with your PC.</li>
             </ol>
           )}
           {deviceTab === 'pc' && (
-            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li>
-                Open Aurora in <strong>Chrome</strong> or <strong>Microsoft Edge</strong> on your PC/Mac.
-              </li>
-              <li>
-                Click the <Laptop size={13} style={{ verticalAlign: 'middle' }} />{' '}
-                <strong>Install</strong> icon on the right side of the address bar (or the green Install button above).
-              </li>
-              <li>
-                Aurora installs as a dedicated desktop app with its own taskbar icon and window!
-              </li>
+            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <li>Click <strong>Portable .EXE</strong> (runs instantly without installing) or <strong>Setup</strong> (adds Desktop & Start Menu shortcuts).</li>
+              <li>If Windows SmartScreen appears, click <strong>More info → Run anyway</strong>.</li>
+              <li>Sign in with your account — changes appear immediately on your phone!</li>
+            </ol>
+          )}
+          {deviceTab === 'iphone' && (
+            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <li>Open the website link in <strong>Safari</strong> on iPhone/iPad.</li>
+              <li>Tap <Share size={13} style={{ verticalAlign: 'middle' }} /> <strong>Share → Add to Home Screen → Add</strong>.</li>
+              <li>Launch Aurora full-screen from your Home Screen with real-time sync.</li>
             </ol>
           )}
         </div>
 
-        <div
+        <a
+          href={RELEASES_URL}
+          target="_blank"
+          rel="noreferrer"
           style={{
-            display: 'flex',
+            alignSelf: 'flex-end',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: 8,
+            gap: 5,
             fontSize: 12,
-            color: 'var(--text-muted)',
+            color: 'var(--text-secondary)',
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
           }}
         >
-          <Smartphone size={14} />
-          <span>Tip: Create an account once, then sign in on both Phone and PC to stay synced live.</span>
-        </div>
+          <span>View all releases on GitHub</span>
+          <ExternalLink size={12} />
+        </a>
       </div>
     </div>
   );

@@ -500,7 +500,12 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
-      const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+      const redirectUrl =
+        window.location.protocol === 'http:' || window.location.protocol === 'https:'
+          ? window.location.hostname === 'localhost' && window.location.port === ''
+            ? 'https://khalil-bourogaa.github.io/aurora-planner-2027/'
+            : `${window.location.origin}${window.location.pathname}`
+          : 'https://khalil-bourogaa.github.io/aurora-planner-2027/';
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,

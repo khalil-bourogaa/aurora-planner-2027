@@ -2,22 +2,71 @@
   "name": "aurora-planner-2027",
   "private": true,
   "version": "1.0.0",
+  "description": "Aurora — 2027 Personal Planner synced across Windows, Android, and Web",
+  "author": "Aurora Planner",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "electron:dev": "electron .",
+    "build:exe": "npm run build && electron-builder --win",
+    "android:sync": "npm run build && npx cap sync android"
+  },
+  "build": {
+    "appId": "com.aurora.planner2027",
+    "productName": "Aurora 2027",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Aurora-2027-Windows-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/core": "6.2.0",
     "@supabase/supabase-js": "2.49.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "6.2.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "33.3.1",
+    "electron-builder": "25.1.8",
     "typescript": "~5.7.2",
     "vite": "^6.0.5"
   }
