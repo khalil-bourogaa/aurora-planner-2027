@@ -41,10 +41,13 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
-      "artifactName": "Aurora-2027-Windows-${target}.${ext}"
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Aurora-2027-Windows-Portable.exe"
     },
     "nsis": {
+      "artifactName": "Aurora-2027-Windows-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "allowToChangeInstallationDirectory": false,
